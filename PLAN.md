@@ -59,7 +59,7 @@ Build it in small, verifiable steps. Run `verify.sh mpi N` after each step for N
 
 | # | Task | Owner |
 |---|---|---|
-| 3.1 | Edit `sbatch_ccl_mpi.sh` paths (`/uac/msc/username/...`). Find the core count per HPC node to pick `<nodes> <tasks_per_node>` for each p ∈ {1,2,4,8,16,32,64}. Record node placement. | You (Claude can draft the sweep wrapper) |
+| 3.1 | Check `scripts/sbatch_ccl_mpi.sh` with one job and inspect `log/`. Find the core count per HPC node to pick `<nodes> <tasks_per_node>` for each p ∈ {1,2,4,8,16,32,64}. Record node placement. | You (Claude can draft the sweep wrapper) |
 | 3.2 | Sweep script: 4 images × 7 p × 5 runs = 140 MPI jobs, plus 4 × 5 seq runs and 4 × 5 CUDA runs. Parse `Elapsed time:` from `.out` files into a CSV. | Claude (tooling) |
 | 3.3 | Sanity check: rerun outliers, verify outputs from the cluster runs too, and note the iteration counts (they matter for the model). | You |
 | 3.4 | Fill in the Excel template. **Add p = 1 rows** to the MPI sheet. Leave failed runs blank, never 0. | You (Claude can script it) |

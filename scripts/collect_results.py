@@ -3,7 +3,7 @@
 
     python3 scripts/collect_results.py <results_dir> <template.xlsx> <out.xlsx> [--csv out.csv]
 
-<results_dir> may contain (any sub-directory depth):
+Select a log directory. Use --also DIR for separate sweeps. Expected files:
   CCL_MPI_<nodes>n_<tpn>t_<X>_<jobid>.out   (from sbatch_ccl_mpi.sh)
   seq_<X>_r<k>.out, cuda_<X>_r<k>.out       (from cluster_sweep.sh)
 
@@ -22,7 +22,9 @@ from pathlib import Path
 
 import openpyxl
 
-TIME_RE = re.compile(r"Elapsed time:\s*([0-9.]+)")
+ROOT = Path(__file__).resolve().parents[1]
+
+TIME_RE = re.compile(r"Elapsed time:\s*(\d+(?:\.\d+)?) seconds")
 ITER_RE = re.compile(r"Converged successfully in (\d+) iterations")
 GRID_RE = re.compile(r"Process grid:\s*(\d+)x(\d+)")
 MPI_RE = re.compile(r"CCL_MPI_(\d+)n_(\d+)t_([A-D])_(\d+)\.out$")
@@ -30,10 +32,12 @@ SC_RE = re.compile(r"(seq|cuda)_([A-D])_r(\d+)\.out$")
 IMAGES = "ABCD"
 
 
-def parse(path):
+def parse(path, ranks=None):
     text = path.read_text(errors="replace")
     t, it, g = TIME_RE.search(text), ITER_RE.search(text), GRID_RE.search(text)
-    if not t or not it:  # failed / timed out / not converged
+    if not t or not it or float(t.group(1)) <= 0 or "CCL verification PASS" not in text.splitlines():
+        return None
+    if ranks is not None and (not g or int(g[1]) * int(g[2]) != ranks):
         return None
     return {"time": float(t.group(1)), "iters": int(it.group(1)),
             "grid": f"{g.group(1)}x{g.group(2)}" if g else ""}
@@ -41,32 +45,44 @@ def parse(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("results")
-    ap.add_argument("template")
-    ap.add_argument("out")
+    ap.add_argument("results", nargs="?", type=Path, default=ROOT / "log")
+    ap.add_argument("template", nargs="?", default=ROOT / "report/cmsc5702-2026-assignment2-times.xlsx")
+    ap.add_argument("out", nargs="?", default=ROOT / "report/collected.xlsx")
+    ap.add_argument("--also", action="append", type=Path, default=[])
     ap.add_argument("--csv")
     a = ap.parse_args()
 
+    logs = []
+    for folder in [a.results, *a.also]:
+        if not folder.is_dir():
+            ap.error(f"missing directory: {folder}")
+        logs.extend(folder.glob("*.out"))
+    if not logs:
+        ap.error("no .out files here. Select a log/sweep-* directory or wait for jobs")
+    if Path(a.out).resolve() == Path(a.template).resolve():
+        ap.error("use a separate output workbook")
     mpi = defaultdict(list)       # (img, nodes, tpn) -> [(jobid, rec)]
     other = defaultdict(list)     # (kind, img) -> [(run, rec)]
-    for f in sorted(Path(a.results).rglob("*.out")):
-        m = MPI_RE.search(f.name)
+    for f in sorted(logs):
+        m = MPI_RE.fullmatch(f.name)
         if m:
-            rec = parse(f)
+            rec = parse(f, int(m[1]) * int(m[2]))
             if rec:
                 mpi[(m.group(3), int(m.group(1)), int(m.group(2)))].append((int(m.group(4)), rec))
             continue
-        m = SC_RE.search(f.name)
+        m = SC_RE.fullmatch(f.name)
         if m:
             rec = parse(f)
             if rec:
                 other[(m.group(1), m.group(2))].append((int(m.group(3)), rec))
 
+    if not mpi and not other:
+        ap.error("no verified runs found")
     wb = openpyxl.load_workbook(a.template)
     rows_out = []
 
     def fill(ws, row, recs):
-        recs = [r for _, r in sorted(recs, key=lambda x: x[0])][:5]
+        recs = [r for _, r in sorted(dict(recs).items())][:5]
         for i in range(5):
             ws.cell(row=row, column=ws_col[ws.title] + i).value = recs[i]["time"] if i < len(recs) else None
         return recs
@@ -79,6 +95,7 @@ def main():
             label = ws.cell(row=row, column=1).value
             if isinstance(label, str) and label[:1] in IMAGES and "(" in label:
                 img = label[0]
+                ws.cell(row=row, column=7).value = f"./scripts/cluster_sweep.sh --submit {kind} 5"
                 recs = fill(ws, row, other[(kind, img)])
                 for r in recs:
                     rows_out.append([sheet, img, 1, 1, 1, r["time"], r["iters"], r["grid"]])
@@ -109,7 +126,7 @@ def main():
             continue
         ws.cell(row=row, column=4).value = f"=B{row}*C{row}"
         ws.cell(row=row, column=10).value = (
-            f'="./sbatch_ccl_mpi.sh " & B{row} & " " & C{row} & " " & LEFT(A{row}, 1)')
+            f'="./scripts/sbatch_ccl_mpi.sh " & B{row} & " " & C{row} & " " & LEFT(A{row}, 1)')
         recs = fill(ws, row, mpi[(label[0], nodes, tpn)])
         for r in recs:
             rows_out.append(["MPI", label[0], nodes, tpn, nodes * tpn, r["time"], r["iters"], r["grid"]])
@@ -127,11 +144,11 @@ def main():
     missing = []
     for img in IMAGES:
         for kind in ("seq", "cuda"):
-            if len(other[(kind, img)]) < 5:
-                missing.append(f"{kind} {img}: {len(other[(kind, img)])}/5")
+            if len(dict(other[(kind, img)])) < 5:
+                missing.append(f"{kind} {img}: {len(dict(other[(kind, img)]))}/5")
     for (img, n, t), v in sorted(mpi.items()):
-        if len(v) < 5:
-            missing.append(f"mpi {img} {n}x{t}: {len(v)}/5")
+        if len(dict(v)) < 5:
+            missing.append(f"mpi {img} {n}x{t}: {len(dict(v))}/5")
     if missing:
         print("incomplete:", "; ".join(missing), file=sys.stderr)
 

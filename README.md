@@ -129,13 +129,48 @@ make DEBUG=1 cuda      # ccl_cuda_db
 make clean             # remove compiled programs
 ```
 
-Executables go into `build/` for use by `scripts/verify.sh`. For the course
-Slurm scripts, run `make BUILD_DIR=. seq mpi` and `make BUILD_DIR=. cuda` to
-put executables in the current directory. A flat cluster directory containing
-the root Makefile, CCL sources and helpers also works and defaults to output
-in the current directory. Use the same `BUILD_DIR` when cleaning.
+Executables go into `build/`. Run `scripts/build.sh` for the local toolchain
+and `scripts/verify.sh mpi 4` or `scripts/verify.sh cuda` for local checks.
+Build and verification logs are saved under `log/`.
 
-The MPI target tries `mpicc.openmpi` and `mpicc`, then a C++ wrapper with
-`-x c` to preserve C syntax. Override with `make -B mpi MPICC=/path/to/mpicc`
-or `make -B mpi MPICC= MPICXX=mpic++`. Use `-B` when changing compiler flags.
-Edit the placeholder paths in `scripts/sbatch_ccl_mpi.sh` before submitting.
+## Cluster workflow
+
+Keep this repository layout on linux5, including the root Makefile, scripts,
+and benchmark inputs and references. Run from the repository root in Bash.
+The scripts select the HPC or GPU Slurm configuration for each command.
+
+```bash
+scripts/build.sh --cluster seq mpi
+scripts/build.sh --cluster cuda
+scripts/sbatch_ccl_mpi.sh 1 4 A
+export SLURM_CONF=/opt1/slurm/hpc-slurm.conf
+squeue -u "$USER"
+ls -lt log/
+```
+
+Check the job's `.err` and `.out` files under `log/`. Look for
+`CCL verification PASS` and confirm completion with `sacct`. Each job
+uses a unique temporary directory under `build/` and removes the copied
+input and generated labels after checking the CSV and PPM. Reference
+files under `data/` are read-only. Optional Ethernet runs use an
+`ETH_` filename prefix and are excluded from formal results.
+
+```bash
+scripts/cluster_sweep.sh                 # preview all 180 runs
+scripts/cluster_sweep.sh --submit all 5  # submit MPI, run sequential and CUDA
+```
+
+Each submission prints its own directory under `log/sweep-*/`. MPI jobs
+are asynchronous. Wait for them to finish before collecting. For a single
+implementation replace `all` with `mpi`, `seq` or `cuda`. Use the printed
+directory in place of SWEEP below. The collector requires openpyxl.
+
+```bash
+python3 scripts/collect_results.py log/SWEEP --csv report/times.csv
+```
+
+Add `--also log/OTHER_SWEEP` for separately submitted implementations.
+Only files directly in the selected directories are read. Old logs without
+the verification marker are skipped. Check missing measurements before
+using `report/collected.xlsx`. Keep a backup of the blank template and use
+the required workbook filename for the notebook and final submission.
