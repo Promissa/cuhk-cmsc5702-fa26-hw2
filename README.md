@@ -140,7 +140,12 @@ The shared project root on linux5 and the compute nodes is
 benchmark inputs and references in their repository locations. Cluster commands
 use `scripts/cluster_env.sh`; set `CCL_CLUSTER_ROOT` to override the absolute
 path for a different deployment. Local builds use the local checkout.
-The scripts select the HPC or GPU Slurm configuration for each command.
+Run the cluster build from linux5. Following Tutorial 2 (pp. 23–24, 38),
+the script checks the HPC partition with `sinfo`, uses `srun` to invoke
+`/usr/bin/mpicc.openmpi` directly, builds Sequential with `cc` on linux5,
+and runs the CUDA Makefile target on a GPU node. An `Invalid qos specification`
+error occurs during allocation, before compilation. Check the HPC configuration,
+partition and account access to the course QoS with the course staff.
 
 ```bash
 cd /uac/msc/prwei26/cuhk-cmsc5702-fa26-hw2

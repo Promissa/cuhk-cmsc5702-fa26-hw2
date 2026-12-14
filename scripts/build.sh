@@ -20,16 +20,21 @@ if (( ! cluster )); then
     make -B CFLAGS="-O3 -Wall" NVCC_FLAGS="-O3 ${NVCC_ARCH:--arch=native}" "$@"
     exit
 fi
-for kind in seq mpi cuda; do
-    [[ " $* " == *" all "* || " $* " == *" $kind "* ]] || continue
+# Tutorial 2, pp. 23–24. Run from the shared root, with sources in src/.
+targets=" $* "
+if [[ $targets == *" all "* || $targets == *" mpi "* ]]; then
     export SLURM_CONF=/opt1/slurm/hpc-slurm.conf
-    opts=(-p cmsc5702_hpc)
-    flags=(CC=cc MPICC=/usr/bin/mpicc.openmpi)
-    if [[ $kind == cuda ]]; then
-        export SLURM_CONF=/opt1/slurm/gpu-slurm.conf
-        opts=(-p cmsc5702_gpu --gres=gpu:1)
-        flags=(NVCC_FLAGS=-O3)
-    fi
-    srun -q cmsc5702 -N1 -n1 --time=00:10:00 "${opts[@]}" --chdir="$CCL_CLUSTER_ROOT" \
-        make -B "${flags[@]}" "$kind"
-done
+    sinfo -p cmsc5702_hpc
+    srun -p cmsc5702_hpc -q cmsc5702 \
+        --nodes=1 --ntasks=1 --time=00:10:00 \
+        /usr/bin/mpicc.openmpi -O3 \
+        src/ccl_mpi.c src/helpers.c -o build/ccl_mpi
+fi
+if [[ $targets == *" all "* || $targets == *" seq "* ]]; then
+    cc -O3 src/ccl_seq.c src/helpers.c -o build/ccl_seq
+fi
+if [[ $targets == *" all "* || $targets == *" cuda "* ]]; then
+    export SLURM_CONF=/opt1/slurm/gpu-slurm.conf
+    srun -q cmsc5702 -p cmsc5702_gpu --gres=gpu:1 \
+        make -B NVCC_FLAGS=-O3 cuda
+fi
