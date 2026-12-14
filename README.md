@@ -105,7 +105,7 @@ Minimum-label propagation with **4-connectivity** and Jacobi-style double buffer
 
 ```
 handout.pdf                    assignment specification
-Makefile                       CUDA build (nvcc -O3, CUDA 13.4 path; expects ccl_cuda.cu + helpers.c in cwd)
+Makefile                       Sequential, MPI and CUDA builds with -O3
 src/ccl_seq.c                  sequential reference
 src/helpers.{c,h}              Netpbm input, PPM/CSV output
 src/ccl_cuda_starter.cu        CUDA starter with TODOs
@@ -115,6 +115,27 @@ data/test/{input,output}       small/odd-shaped test images + sequential referen
 report/                        Excel template + report notebook
 ```
 
-## Environment notes
-- Local machine (WSL2) has `gcc` and an NVIDIA GPU (RTX 5090 D), but **no `nvcc` and no `mpicc`** in PATH. Install them locally or develop on the cluster.
-- `Makefile` and `sbatch_ccl_mpi.sh` expect sources and images in the **current directory**. The Slurm script has placeholder paths (`/uac/msc/username/cmsc5702/a2/`) that must be edited, and uses partition `cmsc5702_hpc`, QoS `cmsc5702`, a 10-minute limit and `mpiexec.openmpi`.
+## Building
+
+Run these commands from the repository root. Use the root Makefile for CCL.
+The local scratch toolchain is optional. If installed, activate it first with
+`source scripts/toolchain.sh`. On the cluster use the cluster toolchain.
+
+```bash
+make seq mpi           # CPU node
+make cuda              # CUDA development environment
+make -j3 all           # where all compilers are available
+make DEBUG=1 cuda      # ccl_cuda_db
+make clean             # remove compiled programs
+```
+
+Executables go into `build/` for use by `scripts/verify.sh`. For the course
+Slurm scripts, run `make BUILD_DIR=. seq mpi` and `make BUILD_DIR=. cuda` to
+put executables in the current directory. A flat cluster directory containing
+the root Makefile, CCL sources and helpers also works and defaults to output
+in the current directory. Use the same `BUILD_DIR` when cleaning.
+
+The MPI target tries `mpicc.openmpi` and `mpicc`, then a C++ wrapper with
+`-x c` to preserve C syntax. Override with `make -B mpi MPICC=/path/to/mpicc`
+or `make -B mpi MPICC= MPICXX=mpic++`. Use `-B` when changing compiler flags.
+Edit the placeholder paths in `scripts/sbatch_ccl_mpi.sh` before submitting.
