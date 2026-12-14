@@ -157,6 +157,15 @@ squeue -u "$USER"
 ls -lt log/
 ```
 
+For CUDA alone, run `scripts/build.sh --cluster cuda` from linux5 or inside
+an interactive `cmsc5702_gpu` shell. The latter reuses the allocated GPU.
+From linux5, test image A after building with the following commands.
+
+```bash
+export SLURM_CONF=/opt1/slurm/gpu-slurm.conf
+srun -q cmsc5702 -p cmsc5702_gpu --gres=gpu:1 scripts/run_benchmark.sh cuda A
+```
+
 Check the job's `.err` and `.out` files under `log/`. Look for
 `CCL verification PASS` and confirm completion with `sacct`. Each job
 uses a unique temporary directory under `build/` and removes the copied

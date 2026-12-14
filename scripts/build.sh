@@ -35,6 +35,20 @@ if [[ $targets == *" all "* || $targets == *" seq "* ]]; then
 fi
 if [[ $targets == *" all "* || $targets == *" cuda "* ]]; then
     export SLURM_CONF=/opt1/slurm/gpu-slurm.conf
-    srun -q cmsc5702 -p cmsc5702_gpu --gres=gpu:1 \
+    # Tutorial 2, pp. 36–38. Reuse an interactive GPU allocation.
+    echo "CUDA build: host=$(hostname) partition=${SLURM_JOB_PARTITION:-none} root=$PWD"
+    if [[ -n ${SLURM_JOB_ID:-} ]]; then
+        if [[ ${SLURM_JOB_PARTITION:-} != cmsc5702_gpu ]]; then
+            echo "Run the CUDA build from linux5 or a cmsc5702_gpu shell." >&2
+            exit 1
+        fi
+        export PATH="/usr/local/cuda-13.4/bin:$PATH"
+        export LD_LIBRARY_PATH="/usr/local/cuda-13.4/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         make -B NVCC_FLAGS=-O3 cuda
+    else
+        sinfo -p cmsc5702_gpu -N -o '%N %t %G'
+        echo "Requesting one GPU via $SLURM_CONF"
+        srun -q cmsc5702 -p cmsc5702_gpu --gres=gpu:1 \
+            make -B NVCC_FLAGS=-O3 cuda
+    fi
 fi
