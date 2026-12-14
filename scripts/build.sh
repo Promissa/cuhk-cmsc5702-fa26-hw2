@@ -3,7 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cluster=0
-if [[ ${1:-} == --cluster ]]; then cluster=1; shift; fi
+if [[ ${1:-} == --cluster ]]; then
+    cluster=1
+    shift
+    source scripts/cluster_env.sh
+    cd "$CCL_CLUSTER_ROOT"
+fi
 if (( ! $# )); then set -- all; fi
 for kind in "$@"; do
     [[ $kind =~ ^(seq|mpi|cuda|all)$ ]] || { echo "Unknown target: $kind" >&2; exit 2; }
@@ -25,6 +30,6 @@ for kind in seq mpi cuda; do
         opts=(-p cmsc5702_gpu --gres=gpu:1)
         flags=(NVCC_FLAGS=-O3)
     fi
-    srun -q cmsc5702 -N1 -n1 --time=00:10:00 "${opts[@]}" --chdir="$PWD" \
+    srun -q cmsc5702 -N1 -n1 --time=00:10:00 "${opts[@]}" --chdir="$CCL_CLUSTER_ROOT" \
         make -B "${flags[@]}" "$kind"
 done

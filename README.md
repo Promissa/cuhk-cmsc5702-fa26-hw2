@@ -135,11 +135,15 @@ Build and verification logs are saved under `log/`.
 
 ## Cluster workflow
 
-Keep this repository layout on linux5, including the root Makefile, scripts,
-and benchmark inputs and references. Run from the repository root in Bash.
+The shared project root on linux5 and the compute nodes is
+`/uac/msc/prwei26/cuhk-cmsc5702-fa26-hw2`. Keep the root Makefile, scripts,
+benchmark inputs and references in their repository locations. Cluster commands
+use `scripts/cluster_env.sh`; set `CCL_CLUSTER_ROOT` to override the absolute
+path for a different deployment. Local builds use the local checkout.
 The scripts select the HPC or GPU Slurm configuration for each command.
 
 ```bash
+cd /uac/msc/prwei26/cuhk-cmsc5702-fa26-hw2
 scripts/build.sh --cluster seq mpi
 scripts/build.sh --cluster cuda
 scripts/sbatch_ccl_mpi.sh 1 4 A
